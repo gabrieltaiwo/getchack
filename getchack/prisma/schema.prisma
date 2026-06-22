@@ -1,0 +1,141 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  AGGREGATOR_ADMIN
+  ESTATE_MANAGER
+}
+
+model Aggregator {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  estates  Estate[]
+  managers Manager[]
+}
+
+model Estate {
+  id           String   @id @default(uuid())
+  aggregatorId String
+  name         String
+  address      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  aggregator    Aggregator     @relation(fields: [aggregatorId], references: [id], onDelete: Cascade)
+  managers      Manager[]
+  residents     Resident[]
+  announcements Announcement[]
+  guards        SecurityGuard[]
+}
+
+model SecurityGuard {
+  id           String   @id @default(uuid())
+  estateId     String
+  name         String
+  securityId   String   @unique // The 8-digit ID
+  gateCode     String   // The Authorization Code
+  status       String   @default("ACTIVE") // ACTIVE, INACTIVE, REVOKED
+  refreshToken String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  estate       Estate   @relation(fields: [estateId], references: [id], onDelete: Cascade)
+}
+
+model Manager {
+  id           String   @id @default(uuid())
+  aggregatorId String?
+  estateId     String?
+  firstName    String
+  lastName     String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(ESTATE_MANAGER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  aggregator Aggregator? @relation(fields: [aggregatorId], references: [id], onDelete: Cascade)
+  estate     Estate?     @relation(fields: [estateId], references: [id], onDelete: SetNull)
+}
+
+model Resident {
+  id         String   @id @default(uuid())
+  estateId   String
+  firstName  String
+  lastName   String
+  email      String?
+  phone      String
+  unitNumber   String
+  accessCode   String?
+  inviteStatus String    @default("PENDING") // PENDING, ACTIVE, REVOKED
+  refreshToken String?
+  fcmToken     String?
+  createdAt    DateTime  @default(now())
+  updatedAt  DateTime @updatedAt
+
+  estate   Estate    @relation(fields: [estateId], references: [id], onDelete: Cascade)
+  visitors Visitor[]
+  invoices Invoice[]
+}
+
+model Visitor {
+  id           String    @id @default(uuid())
+  residentId   String
+  name         String
+  phone        String?
+  qrCode       String    @unique
+  visitDate    DateTime
+  checkedInAt  DateTime?
+  checkedOutAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([qrCode])
+  @@index([visitDate])
+}
+
+model Invoice {
+  id               String    @id @default(uuid())
+  residentId       String
+  amount           Float
+  description      String
+  category         String
+  dueDate          DateTime
+  status           String    @default("PENDING") // PENDING, PAID, OVERDUE
+  paidAt           DateTime?
+  paymentReference String?   @unique
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([residentId])
+}
+
+model Announcement {
+  id           String    @id @default(uuid())
+  estateId     String
+  title        String
+  body         String
+  imageUrl     String?
+  priority     String    @default("NORMAL") // NORMAL, IMPORTANT, URGENT
+  scheduledFor DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  estate Estate @relation(fields: [estateId], references: [id], onDelete: Cascade)
+}

@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server"
+import { auth } from "@/auth"
+import prisma from "@/lib/prisma"
+
+export async function GET(req: Request) {
+  try {
+    const session = await auth()
+    if (!session || !session.user?.estateId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
+    }
+
+    const guards = await prisma.securityGuard.findMany({
+      where: { estateId: session.user.estateId },
+      orderBy: { createdAt: "desc" },
+    })
+
+    return NextResponse.json(guards)
+  } catch (error) {
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const session = await auth()
+    if (!session || !session.user?.estateId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
+    }
+
+    const { name } = await req.json()
+    if (!name) {
+      return NextResponse.json({ error: "Name is required" }, { status: 400 })
+    }
+
+    // Generate 8-digit Security ID
+    const securityId = Math.floor(10000000 + Math.random() * 90000000).toString()
+    
+    // Generate 6-digit Gate Code
+    const gateCode = Math.floor(100000 + Math.random() * 900000).toString()
+
+    const guard = await prisma.securityGuard.create({
+      data: {
+        estateId: session.user.estateId,
+        name,
+        securityId,
+        gateCode,
+      },
+    })
+
+    return NextResponse.json(guard)
+  } catch (error) {
+    console.error("Error creating guard:", error)
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+  }
+}
