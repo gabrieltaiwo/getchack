@@ -1,0 +1,24 @@
+# Root / general
+.DS_Store
+.tmp/
+*.log
+
+# Next.js / Web Portal
+web/node_modules/
+web/.next/
+web/.env
+web/.env.local
+web/.env.production
+
+# Flutter / Mobile
+vis_pass/.dart_tool/
+vis_pass/.flutter-plugins
+vis_pass/.flutter-plugins-dependencies
+vis_pass/.packages
+vis_pass/build/
+vis_pass/ios/Flutter/Flutter.podspec
+vis_pass/ios/Flutter/Generated.xcconfig
+vis_pass/ios/Flutter/flutter_export_environment.sh
+vis_pass/android/key.properties
+vis_pass/*.apk
+vis_pass/*.aab
