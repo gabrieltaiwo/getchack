@@ -3,15 +3,21 @@ import prisma from "@/lib/prisma"
 import { auth } from "@/auth"
 
 // Mock dependencies
-jest.mock("@/lib/prisma", () => ({
-  invoice: {
-    findMany: jest.fn(),
-    create: jest.fn(),
-  },
-  resident: {
-    findFirst: jest.fn(),
+jest.mock("@/lib/prisma", () => {
+  return {
+    __esModule: true,
+    default: {
+      invoice: {
+        findMany: jest.fn(),
+        create: jest.fn(),
+      },
+      resident: {
+        findFirst: jest.fn(),
+      }
+    },
+    withTenant: jest.fn((tenantId, callback) => callback())
   }
-}))
+})
 
 jest.mock("@/auth", () => ({
   auth: jest.fn(),
@@ -24,7 +30,7 @@ describe("Invoices API", () => {
   beforeEach(() => {
     jest.clearAllMocks()
     ;(auth as jest.Mock).mockResolvedValue({
-      user: { id: "user-1", estateId: mockEstateId }
+      user: { id: "user-1", estateId: mockEstateId, aggregatorId: "aggregator-123" }
     })
   })
 

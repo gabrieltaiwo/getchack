@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/auth"
-import prisma from "@/lib/prisma"
+import prisma, { withTenant } from "@/lib/prisma"
 import bcrypt from "bcryptjs"
 
 export async function GET(req: Request) {
@@ -10,17 +10,24 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
     }
 
-    const guards = await prisma.securityGuard.findMany({
-      where: { estateId: session.user.estateId },
-      orderBy: { createdAt: "desc" },
+    const aggregatorId = session.user.aggregatorId as string
+    if (!aggregatorId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
+    }
+
+    return await withTenant(aggregatorId, async () => {
+      const guards = await prisma.securityGuard.findMany({
+        where: { estateId: session.user.estateId },
+        orderBy: { createdAt: "desc" },
+      })
+
+      const maskedGuards = guards.map((guard) => ({
+        ...guard,
+        gateCode: "******",
+      }))
+
+      return NextResponse.json(maskedGuards)
     })
-
-    const maskedGuards = guards.map((guard) => ({
-      ...guard,
-      gateCode: "******",
-    }))
-
-    return NextResponse.json(maskedGuards)
   } catch (error) {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
@@ -30,6 +37,11 @@ export async function POST(req: Request) {
   try {
     const session = await auth()
     if (!session || !session.user?.estateId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
+    }
+
+    const aggregatorId = session.user.aggregatorId as string
+    if (!aggregatorId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
     }
 
@@ -46,18 +58,20 @@ export async function POST(req: Request) {
 
     const hashedPassword = await bcrypt.hash(gateCode, 10)
 
-    const guard = await prisma.securityGuard.create({
-      data: {
-        estateId: session.user.estateId,
-        name,
-        securityId,
-        gateCode: hashedPassword,
-      },
-    })
+    return await withTenant(aggregatorId, async () => {
+      const guard = await prisma.securityGuard.create({
+        data: {
+          estateId: session.user.estateId,
+          name,
+          securityId,
+          gateCode: hashedPassword,
+        },
+      })
 
-    return NextResponse.json({
-      ...guard,
-      gateCode, // return raw code only once upon creation
+      return NextResponse.json({
+        ...guard,
+        gateCode, // return raw code only once upon creation
+      })
     })
   } catch (error) {
     console.error("Error creating guard:", error)
