@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { verifyMobileToken } from "@/lib/jwt"
+import crypto from "crypto"
 
 export async function POST(req: Request) {
   try {
@@ -12,7 +13,11 @@ export async function POST(req: Request) {
     const token = authHeader.split(" ")[1]
     const decoded = await verifyMobileToken(token)
 
-    if (!decoded || !decoded.sub || decoded.role !== "SECURITY_GUARD") {
+    if (
+      !decoded ||
+      !decoded.sub ||
+      (decoded.role !== "SECURITY_GUARD" && decoded.role !== "GUARD")
+    ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
@@ -30,9 +35,32 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "QR Code is required" }, { status: 400 })
     }
 
+    // Decrypt the pass if it is an encrypted base64 JSON payload
+    let resolvedQrCode = qrCode
+    if (qrCode.length > 20) {
+      try {
+        const keyStr = process.env.PASS_CRYPTO_KEY || "vispass_super_secret_key_32chars"
+        const ivStr = process.env.PASS_CRYPTO_IV || "vispass_initvect"
+        
+        const decipher = crypto.createDecipheriv(
+          "aes-256-cbc",
+          Buffer.from(keyStr, "utf8"),
+          Buffer.from(ivStr, "utf8")
+        )
+        let decrypted = decipher.update(qrCode, "base64", "utf8")
+        decrypted += decipher.final("utf8")
+        const parsed = JSON.parse(decrypted)
+        if (parsed && parsed.id) {
+          resolvedQrCode = parsed.id
+        }
+      } catch (decryptError) {
+        console.warn("QR code decryption failed, falling back to raw lookup:", decryptError)
+      }
+    }
+
     // Find the pass
     const pass = await prisma.visitor.findUnique({
-      where: { qrCode },
+      where: { qrCode: resolvedQrCode },
       include: {
         resident: true
       }

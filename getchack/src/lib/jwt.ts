@@ -1,7 +1,10 @@
 import { SignJWT, jwtVerify } from "jose"
 
-const secretKey = process.env.NEXTAUTH_SECRET || "default_secret_key_for_dev_only"
-const key = new TextEncoder().encode(secretKey)
+const secretKey = process.env.NEXTAUTH_SECRET;
+if (!secretKey && process.env.NODE_ENV === "production") {
+  throw new Error("FATAL: NEXTAUTH_SECRET environment variable is missing in production.");
+}
+const key = new TextEncoder().encode(secretKey || "default_secret_key_for_dev_only")
 
 export async function signMobileAccessToken(payload: any) {
   return await new SignJWT(payload)

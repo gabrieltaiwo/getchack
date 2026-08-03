@@ -1,21 +1,37 @@
 import 'package:encrypt/encrypt.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../domain/entities/pass_token.dart';
 import '../../domain/repositories/security_repository.dart';
 
 class SecurityRepositoryImpl implements SecurityRepository {
-  // A static 32-character key for AES-256 (in a real app, inject this securely)
-  static const String _staticKey = 'vispass_super_secret_key_32chars';
+  static const String _devKey = 'vispass_super_secret_key_32chars';
+  static const String _devIv = 'vispass_initvect';
 
-  late final Key _key;
-  late final IV _iv;
-  late final Encrypter _encrypter;
+  static String? activeKey;
+  static String? activeIv;
 
-  SecurityRepositoryImpl() {
-    _key = Key.fromUtf8(_staticKey);
-    // Use a fixed IV for simplicity in scanning, or generate and prepend it.
-    // Prepending is safer for production. Here we use a 16-character fixed IV.
-    _iv = IV.fromUtf8('vispass_initvect');
-    _encrypter = Encrypter(AES(_key, mode: AESMode.cbc));
+  static Future<void> loadKeys() async {
+    try {
+      const storage = FlutterSecureStorage();
+      activeKey = await storage.read(key: 'pass_crypto_key');
+      activeIv = await storage.read(key: 'pass_crypto_iv');
+    } catch (e) {
+      // Keys not set or error reading storage
+    }
+  }
+
+  Key get _key {
+    final keyStr = activeKey ?? _devKey;
+    return Key.fromUtf8(keyStr);
+  }
+
+  IV get _iv {
+    final ivStr = activeIv ?? _devIv;
+    return IV.fromUtf8(ivStr);
+  }
+
+  Encrypter get _encrypter {
+    return Encrypter(AES(_key, mode: AESMode.cbc));
   }
 
   @override

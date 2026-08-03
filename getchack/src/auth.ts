@@ -15,7 +15,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        console.log("Login Attempt Credentials:", credentials)
+        console.log("Login Attempt Email:", credentials?.email)
         if (!credentials?.email || !credentials?.password) return null
 
         const user = await prisma.manager.findUnique({

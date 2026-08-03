@@ -7,14 +7,36 @@ export async function POST(req: Request) {
     const rawBody = await req.text()
     const signature = req.headers.get("x-paystack-signature")
 
-    const secret = process.env.PAYSTACK_SECRET_KEY || "sk_test_mock"
+    const secret = process.env.PAYSTACK_SECRET_KEY
+    if (!secret) {
+      console.error("FATAL: PAYSTACK_SECRET_KEY is not defined in the environment.")
+      return NextResponse.json(
+        { error: "Configuration Error: Webhook signing secret is missing" },
+        { status: 500 }
+      )
+    }
 
     const hash = crypto
       .createHmac("sha512", secret)
       .update(rawBody)
       .digest("hex")
 
-    if (hash !== signature) {
+    if (!signature) {
+      return NextResponse.json({ error: "Missing signature" }, { status: 400 })
+    }
+
+    let isValid = false
+    try {
+      const sigBuffer = Buffer.from(signature, "hex")
+      const hashBuffer = Buffer.from(hash, "hex")
+      if (sigBuffer.length === hashBuffer.length) {
+        isValid = crypto.timingSafeEqual(sigBuffer, hashBuffer)
+      }
+    } catch {
+      isValid = false
+    }
+
+    if (!isValid) {
       return NextResponse.json({ error: "Invalid signature" }, { status: 400 })
     }
 

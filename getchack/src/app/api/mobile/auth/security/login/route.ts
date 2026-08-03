@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { signMobileAccessToken, signMobileRefreshToken } from "@/lib/jwt"
+import bcrypt from "bcryptjs"
 
 export async function POST(req: Request) {
   try {
@@ -26,8 +27,9 @@ export async function POST(req: Request) {
       )
     }
 
-    // Verify gate code
-    if (guard.gateCode !== gateCode) {
+    // Verify gate code using bcrypt
+    const isValidCode = await bcrypt.compare(gateCode, guard.gateCode)
+    if (!isValidCode) {
       return NextResponse.json(
         { error: "Invalid Security ID or Gate Code" },
         { status: 401 }

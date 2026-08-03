@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/auth"
 import prisma from "@/lib/prisma"
+import bcrypt from "bcryptjs"
 
 export async function GET(req: Request) {
   try {
@@ -14,7 +15,12 @@ export async function GET(req: Request) {
       orderBy: { createdAt: "desc" },
     })
 
-    return NextResponse.json(guards)
+    const maskedGuards = guards.map((guard) => ({
+      ...guard,
+      gateCode: "******",
+    }))
+
+    return NextResponse.json(maskedGuards)
   } catch (error) {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
@@ -38,16 +44,21 @@ export async function POST(req: Request) {
     // Generate 6-digit Gate Code
     const gateCode = Math.floor(100000 + Math.random() * 900000).toString()
 
+    const hashedPassword = await bcrypt.hash(gateCode, 10)
+
     const guard = await prisma.securityGuard.create({
       data: {
         estateId: session.user.estateId,
         name,
         securityId,
-        gateCode,
+        gateCode: hashedPassword,
       },
     })
 
-    return NextResponse.json(guard)
+    return NextResponse.json({
+      ...guard,
+      gateCode, // return raw code only once upon creation
+    })
   } catch (error) {
     console.error("Error creating guard:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

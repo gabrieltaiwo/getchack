@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'presentation/screens/welcome_selection_page.dart';
+import 'data/repositories/security_repository_impl.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SecurityRepositoryImpl.loadKeys();
   runApp(
     // ProviderScope is required for Riverpod
     const ProviderScope(child: MyApp()),

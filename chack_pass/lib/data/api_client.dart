@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:io';
+import 'repositories/security_repository_impl.dart';
 
 class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
@@ -103,6 +104,7 @@ class ApiClient {
       final data = response.data;
       await secureStorage.write(key: 'access_token', value: data['accessToken']);
       await secureStorage.write(key: 'refresh_token', value: data['refreshToken']);
+      await fetchCryptoConfig();
       return data['resident'];
     }
     throw Exception('Login failed');
@@ -119,6 +121,7 @@ class ApiClient {
       await secureStorage.write(key: 'access_token', value: data['accessToken']);
       await secureStorage.write(key: 'refresh_token', value: data['refreshToken']);
       await secureStorage.write(key: 'user_role', value: 'security');
+      await fetchCryptoConfig();
       return data['guard'];
     }
     throw Exception('Security Login failed');
@@ -201,5 +204,19 @@ class ApiClient {
       return response.data; // Return the error so UI can show "Already Used"
     }
     throw Exception(response.data['error'] ?? 'Failed to verify pass');
+  }
+
+  Future<void> fetchCryptoConfig() async {
+    try {
+      final response = await dio.get('/mobile/auth/config');
+      if (response.statusCode == 200) {
+        final data = response.data;
+        await secureStorage.write(key: 'pass_crypto_key', value: data['key']);
+        await secureStorage.write(key: 'pass_crypto_iv', value: data['iv']);
+        await SecurityRepositoryImpl.loadKeys();
+      }
+    } catch (e) {
+      print('Failed to fetch crypto config: $e');
+    }
   }
 }
