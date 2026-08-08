@@ -1,9 +1,26 @@
 import { NextResponse } from "next/server"
 import crypto from "crypto"
 import prisma from "@/lib/prisma"
+import { rateLimit, getClientIp } from "@/lib/rateLimit"
 
 export async function POST(req: Request) {
   try {
+    const ip = await getClientIp()
+    const rate = await rateLimit(ip, 60, 60000) // 60 requests per minute
+
+    const rateLimitHeaders = {
+      "X-RateLimit-Limit": rate.limit.toString(),
+      "X-RateLimit-Remaining": rate.remaining.toString(),
+      "X-RateLimit-Reset": rate.resetTime.toString(),
+    }
+
+    if (!rate.success) {
+      return NextResponse.json(
+        { error: "Too many webhook requests. Rate limit exceeded." },
+        { status: 429, headers: rateLimitHeaders }
+      )
+    }
+
     const rawBody = await req.text()
     const signature = req.headers.get("x-paystack-signature")
 
@@ -62,7 +79,7 @@ export async function POST(req: Request) {
       }
     }
 
-    return NextResponse.json({ status: "success" }, { status: 200 })
+    return NextResponse.json({ status: "success" }, { status: 200, headers: rateLimitHeaders })
   } catch (error: any) {
     console.error("Paystack webhook error:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

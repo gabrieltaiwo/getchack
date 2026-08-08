@@ -1,10 +1,27 @@
 import { NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { verifyMobileToken } from "@/lib/jwt"
+import { rateLimit, getClientIp } from "@/lib/rateLimit"
 import crypto from "crypto"
 
 export async function POST(req: Request) {
   try {
+    const ip = await getClientIp()
+    const rate = await rateLimit(ip, 20, 60000) // 20 requests per minute
+
+    const rateLimitHeaders = {
+      "X-RateLimit-Limit": rate.limit.toString(),
+      "X-RateLimit-Remaining": rate.remaining.toString(),
+      "X-RateLimit-Reset": rate.resetTime.toString(),
+    }
+
+    if (!rate.success) {
+      return NextResponse.json(
+        { error: "Too many verification requests. Please try again later." },
+        { status: 429, headers: rateLimitHeaders }
+      )
+    }
+
     const authHeader = req.headers.get("authorization")
     if (!authHeader?.startsWith("Bearer ")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -92,7 +109,10 @@ export async function POST(req: Request) {
       include: { resident: true }
     })
 
-    return NextResponse.json({ message: "Pass verified successfully", pass: updatedPass })
+    return NextResponse.json(
+      { message: "Pass verified successfully", pass: updatedPass },
+      { headers: rateLimitHeaders }
+    )
   } catch (error: any) {
     console.error("Verify pass error:", error)
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 })

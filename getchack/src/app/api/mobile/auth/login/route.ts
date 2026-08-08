@@ -1,10 +1,27 @@
 import { NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { signMobileAccessToken, signMobileRefreshToken } from "@/lib/jwt"
+import { rateLimit, getClientIp } from "@/lib/rateLimit"
 import crypto from "crypto"
 
 export async function POST(req: Request) {
   try {
+    const ip = await getClientIp()
+    const rate = await rateLimit(ip, 5, 60000) // 5 requests per minute
+
+    const rateLimitHeaders = {
+      "X-RateLimit-Limit": rate.limit.toString(),
+      "X-RateLimit-Remaining": rate.remaining.toString(),
+      "X-RateLimit-Reset": rate.resetTime.toString(),
+    }
+
+    if (!rate.success) {
+      return NextResponse.json(
+        { error: "Too many login attempts. Please try again in a minute." },
+        { status: 429, headers: rateLimitHeaders }
+      )
+    }
+
     const { email, code } = await req.json()
 
     if (!email || !code) {
@@ -59,7 +76,7 @@ export async function POST(req: Request) {
         unitNumber: resident.unitNumber,
         estateName: resident.estate.name,
       }
-    })
+    }, { headers: rateLimitHeaders })
   } catch (error: any) {
     console.error("Mobile login error:", error)
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 })

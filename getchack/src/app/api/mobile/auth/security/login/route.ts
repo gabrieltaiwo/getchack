@@ -1,16 +1,33 @@
 import { NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { signMobileAccessToken, signMobileRefreshToken } from "@/lib/jwt"
+import { rateLimit, getClientIp } from "@/lib/rateLimit"
 import bcrypt from "bcryptjs"
 
 export async function POST(req: Request) {
   try {
+    const ip = await getClientIp()
+    const rate = await rateLimit(ip, 5, 60000) // 5 requests per minute
+
+    const rateLimitHeaders = {
+      "X-RateLimit-Limit": rate.limit.toString(),
+      "X-RateLimit-Remaining": rate.remaining.toString(),
+      "X-RateLimit-Reset": rate.resetTime.toString(),
+    }
+
+    if (!rate.success) {
+      return NextResponse.json(
+        { error: "Too many login attempts. Please try again in a minute." },
+        { status: 429, headers: rateLimitHeaders }
+      )
+    }
+
     const { securityId, gateCode } = await req.json()
 
     if (!securityId || !gateCode) {
       return NextResponse.json(
         { error: "Security ID and Gate Code are required" },
-        { status: 400 }
+        { status: 400, headers: rateLimitHeaders }
       )
     }
 
@@ -23,7 +40,7 @@ export async function POST(req: Request) {
     if (!guard) {
       return NextResponse.json(
         { error: "Invalid Security ID or Gate Code" },
-        { status: 401 }
+        { status: 401, headers: rateLimitHeaders }
       )
     }
 
@@ -32,7 +49,7 @@ export async function POST(req: Request) {
     if (!isValidCode) {
       return NextResponse.json(
         { error: "Invalid Security ID or Gate Code" },
-        { status: 401 }
+        { status: 401, headers: rateLimitHeaders }
       )
     }
 
@@ -40,7 +57,7 @@ export async function POST(req: Request) {
     if (guard.status !== "ACTIVE") {
       return NextResponse.json(
         { error: "Access has been revoked or is inactive" },
-        { status: 403 }
+        { status: 403, headers: rateLimitHeaders }
       )
     }
 
@@ -75,7 +92,7 @@ export async function POST(req: Request) {
         name: guard.name,
         estateName: guard.estate.name,
       }
-    })
+    }, { headers: rateLimitHeaders })
 
   } catch (error) {
     console.error("Security login error:", error)
